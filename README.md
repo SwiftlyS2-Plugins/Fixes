@@ -33,6 +33,7 @@ into one place, each one individually switchable.
 | Ramp bug | `EnableRampFix` | Off |
 | Ghost players | `EnablePlayerGhostFix` | On |
 | CSTV removed by bot quota | `EnableCstvBotQuotaFix` | Off |
+| Crash exploits | `EnableCrasherFixes` | On |
 
 ## What each fix does
 
@@ -122,6 +123,11 @@ selects a bot to remove, allowing it to continue to an ordinary bot.
 
 Bot settings, explicit kicks and normal map/server shutdown remain unchanged.
 
+### Crash exploits
+
+Blocks the server's outgoing peer list message, which a malicious client can
+abuse to crash other players.
+
 ## Configuration
 
 Settings live in the plugin's `config.jsonc`:
@@ -140,7 +146,8 @@ Settings live in the plugin's `config.jsonc`:
     "EnableJumpSpamFix": true,
     "EnableRampFix": false,
     "EnablePlayerGhostFix": true,
-    "EnableCstvBotQuotaFix": false
+    "EnableCstvBotQuotaFix": false,
+    "EnableCrasherFixes": true
   }
 }
 ```

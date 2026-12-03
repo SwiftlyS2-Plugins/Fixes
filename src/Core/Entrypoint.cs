@@ -1,6 +1,7 @@
 using Fixes.Models;
 using Fixes.Services.BlankMapFix;
 using Fixes.Services.CompetitiveCooldownFix;
+using Fixes.Services.CrasherFixes;
 using Fixes.Services.CstvBotQuotaFix;
 using Fixes.Services.FakeMessagesFix;
 using Fixes.Services.GameBanFix;
@@ -18,7 +19,7 @@ using SwiftlyS2.Shared.Plugins;
 
 namespace Fixes;
 
-[PluginMetadata(Id = "Fixes", Version = "1.1.1", Name = "Fixes", Author = "Swiftly Development Team", Description = "No description.")]
+[PluginMetadata(Id = "Fixes", Version = "1.1.2", Name = "Fixes", Author = "Swiftly Development Team", Description = "No description.")]
 public class Fixes : BasePlugin
 {
     private ServiceProvider? _serviceProvider;
@@ -49,6 +50,7 @@ public class Fixes : BasePlugin
         services.AddSwiftly(Core)
             .AddSingleton<BlankMapFixService>()
             .AddSingleton<CompetitiveCooldownFixService>()
+            .AddSingleton<CrasherFixesService>()
             .AddSingleton<CstvBotQuotaFixService>()
             .AddSingleton<FakeMessagesFixService>()
             .AddSingleton<GameBanFixService>()
@@ -66,6 +68,7 @@ public class Fixes : BasePlugin
 
         _ = _serviceProvider.GetRequiredService<BlankMapFixService>();
         _ = _serviceProvider.GetRequiredService<CompetitiveCooldownFixService>();
+        _ = _serviceProvider.GetRequiredService<CrasherFixesService>();
         _ = _serviceProvider.GetRequiredService<CstvBotQuotaFixService>();
         _ = _serviceProvider.GetRequiredService<FakeMessagesFixService>();
         _ = _serviceProvider.GetRequiredService<GameBanFixService>();

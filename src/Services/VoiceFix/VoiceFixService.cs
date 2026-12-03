@@ -114,7 +114,7 @@ internal class VoiceFixService : IDisposable
 
     public HookResult OnClientVoice(CCLCMsg_VoiceData msg, int playerid)
     {
-        if(!msg.Accessor.HasField("audio")) return HookResult.Stop;
+        if (!msg.Accessor.HasField("audio")) return HookResult.Stop;
 
         return HookResult.Continue;
     }
