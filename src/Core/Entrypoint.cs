@@ -7,6 +7,7 @@ using Fixes.Services.FakeMessagesFix;
 using Fixes.Services.GameBanFix;
 using Fixes.Services.InputActivatorCrashFix;
 using Fixes.Services.JumpSpamFix;
+using Fixes.Services.LoadMotdFix;
 using Fixes.Services.PlayerGhostFix;
 using Fixes.Services.RampFix;
 using Fixes.Services.SvCheatsFix;
@@ -19,7 +20,7 @@ using SwiftlyS2.Shared.Plugins;
 
 namespace Fixes;
 
-[PluginMetadata(Id = "Fixes", Version = "1.1.2", Name = "Fixes", Author = "Swiftly Development Team", Description = "No description.")]
+[PluginMetadata(Id = "Fixes", Version = "1.1.3", Name = "Fixes", Author = "Swiftly Development Team", Description = "No description.")]
 public class Fixes : BasePlugin
 {
     private ServiceProvider? _serviceProvider;
@@ -56,6 +57,7 @@ public class Fixes : BasePlugin
             .AddSingleton<GameBanFixService>()
             .AddSingleton<InputActivatorCrashFixService>()
             .AddSingleton<JumpSpamFixService>()
+            .AddSingleton<LoadMotdFixService>()
             .AddSingleton<PlayerGhostFixService>()
             .AddSingleton<RampFixService>()
             .AddSingleton<SvCheatsFixService>()
@@ -74,6 +76,7 @@ public class Fixes : BasePlugin
         _ = _serviceProvider.GetRequiredService<GameBanFixService>();
         _ = _serviceProvider.GetRequiredService<InputActivatorCrashFixService>();
         _ = _serviceProvider.GetRequiredService<JumpSpamFixService>();
+        _ = _serviceProvider.GetRequiredService<LoadMotdFixService>();
         _ = _serviceProvider.GetRequiredService<PlayerGhostFixService>();
         _ = _serviceProvider.GetRequiredService<RampFixService>();
         _ = _serviceProvider.GetRequiredService<SvCheatsFixService>();

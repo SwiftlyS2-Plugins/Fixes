@@ -34,6 +34,7 @@ into one place, each one individually switchable.
 | Ghost players | `EnablePlayerGhostFix` | On |
 | CSTV removed by bot quota | `EnableCstvBotQuotaFix` | Off |
 | Crash exploits | `EnableCrasherFixes` | On |
+| MOTD URL not loaded (`motdfile`) | `EnableLoadMotdFix` | On |
 
 ## What each fix does
 
@@ -147,7 +148,8 @@ Settings live in the plugin's `config.jsonc`:
     "EnableRampFix": false,
     "EnablePlayerGhostFix": true,
     "EnableCstvBotQuotaFix": false,
-    "EnableCrasherFixes": true
+    "EnableCrasherFixes": true,
+    "EnableLoadMotdFix": true
   }
 }
 ```
