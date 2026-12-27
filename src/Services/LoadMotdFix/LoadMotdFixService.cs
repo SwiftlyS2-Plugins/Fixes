@@ -67,8 +67,17 @@ internal class LoadMotdFixService : IDisposable
         _core.Scheduler.NextTick(() =>
         {
             var table = _core.StringTable.FindTable("InfoPanel");
-            if (table == null || !table.SetOrAddStringUserData("motd", StringTableUserData.FromString(url), true))
-                _core.Logger.LogError("LoadMotdFix: failed to set the MOTD in the InfoPanel string table.");
+            if (table == null)
+            {
+                _core.Logger.LogError("LoadMotdFix: String table InfoPanel doesn't exist.");
+                return;
+            }
+
+            if (!table.SetOrAddStringUserData("motd", StringTableUserData.FromString(url), false))
+            {
+                _core.Logger.LogError("LoadMotdFix: String user data to 'motd' couldn't be set.");
+                return;
+            }
         });
     }
 }

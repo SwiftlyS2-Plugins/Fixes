@@ -20,7 +20,7 @@ using SwiftlyS2.Shared.Plugins;
 
 namespace Fixes;
 
-[PluginMetadata(Id = "Fixes", Version = "1.1.3", Name = "Fixes", Author = "Swiftly Development Team", Description = "No description.")]
+[PluginMetadata(Id = "Fixes", Version = "1.1.4", Name = "Fixes", Author = "Swiftly Development Team", Description = "No description.")]
 public class Fixes : BasePlugin
 {
     private ServiceProvider? _serviceProvider;
