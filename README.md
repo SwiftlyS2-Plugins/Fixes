@@ -129,6 +129,10 @@ Bot settings, explicit kicks and normal map/server shutdown remain unchanged.
 Blocks the server's outgoing peer list message, which a malicious client can
 abuse to crash other players.
 
+### MOTD URL not loaded
+
+Engine doesn't read `motd.txt` file by default. The fix makes the engine read it on map load.
+
 ## Configuration
 
 Settings live in the plugin's `config.jsonc`:
