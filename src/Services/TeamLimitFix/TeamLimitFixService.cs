@@ -11,6 +11,7 @@ internal class TeamLimitFixService : IDisposable
     private readonly ISwiftlyCore _core;
     private readonly IDisposable? _configChangeSubscription;
     private Guid? _hookId;
+    private Guid? _clientCommandHookId;
 
     public TeamLimitFixService(ISwiftlyCore core, IOptionsMonitor<Configuration> config)
     {
@@ -36,11 +37,14 @@ internal class TeamLimitFixService : IDisposable
         if (enabled)
         {
             _hookId = _core.GameEvent.HookPost<EventRoundStart>(OnRoundStart);
+            _clientCommandHookId = _core.Command.HookClientCommand(OnClientCommand);
             return;
         }
 
         _core.GameEvent.Unhook(_hookId!.Value);
         _hookId = null;
+        _core.Command.UnhookClientCommand(_clientCommandHookId!.Value);
+        _clientCommandHookId = null;
     }
 
     private HookResult OnRoundStart(EventRoundStart @event)
@@ -57,6 +61,27 @@ internal class TeamLimitFixService : IDisposable
             gameRules.NumSpawnableCT = maxPlayers;
             gameRules.MaxNumCTs = maxPlayers;
             gameRules.SpawnPointCount_CT = maxPlayers;
+        }
+
+        return HookResult.Continue;
+    }
+
+    private HookResult OnClientCommand(int playerId, string commandLine)
+    {
+        // Maps that toggle spawns make the game recount the spawn points mid-round.
+        if (commandLine.StartsWith("jointeam", StringComparison.OrdinalIgnoreCase))
+        {
+            int maxPlayers = _core.Engine.GlobalVars.MaxClients;
+
+            var gameRules = _core.EntitySystem.GetGameRules();
+            if (gameRules != null && gameRules.IsValid)
+            {
+                gameRules.MaxNumTerrorists = maxPlayers;
+                gameRules.SpawnPointCount_Terrorist = maxPlayers;
+
+                gameRules.MaxNumCTs = maxPlayers;
+                gameRules.SpawnPointCount_CT = maxPlayers;
+            }
         }
 
         return HookResult.Continue;

@@ -14,6 +14,13 @@ internal readonly struct RampFixTpmCandidate(bool overrode, Vector origin, Vecto
     public readonly Vector Velocity = velocity;
 }
 
+internal readonly struct VoiceFloodMessage(long time, int cost, int packets)
+{
+    public readonly long Time = time;
+    public readonly int Cost = cost;
+    public readonly int Packets = packets;
+}
+
 internal sealed class PlayerData
 {
     public volatile bool InGame;
@@ -21,6 +28,12 @@ internal sealed class PlayerData
     public int LastJumpTick = -1;
 
     public ulong VoiceSeed;
+
+    public readonly Queue<VoiceFloodMessage> VoiceFloodRecent = new();
+    public int VoiceFloodCost;
+    public int VoiceFloodPackets;
+
+    public bool WaterJumpSkipCategorize;
 
     public Vector RampFixLastValidPlaneNormal;
     public bool RampFixDidTpm;
