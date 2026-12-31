@@ -24,6 +24,14 @@
         "windows": "48 85 D2 74 0E 0F B6 82 ? ? ? ? 39 01 74 03 32 C0 C3 4D 85 C0 74 0E 41 0F B6 80 ? ? ? ? 39 01 0F 94 C0 C3 B0 01 C3",
         "linux": "48 85 F6 74 13 0F B6 8E ? ? ? ? 31 C0 39 0F 74 06 C3 0F 1F 44 00 00 B8 01 00 00 00 48 85 D2 74 F0 0F B6 82 ? ? ? ? 39 07 0F 94 C0 C3"
     },
+    // Calls the base Disconnect(reason, internal reason), then passes "client_disconnected" on.
+    "CServerSideClient::Disconnect": {
+        "lib": "engine2",
+        "search": {
+            "string": ["client_disconnected"],
+            "vfunc": "CServerSideClient"
+        }
+    },
     // Called by the function with "CEntitySystem::PrecacheEntity: Classname missing from entity!" with the entity system, the new identity and a name
     // ("" by default). The caller returns null when it returns false.
     "CEntitySystem::ConstructEntity": {

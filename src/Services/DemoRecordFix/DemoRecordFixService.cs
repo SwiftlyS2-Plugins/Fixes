@@ -57,13 +57,12 @@ internal class DemoRecordFixService : IDisposable
     {
         try
         {
-            if (!_core.GameData.TryGetOffset("CServerSideClient::Disconnect", out var index)
-                || _core.Memory.GetVTableAddress(Library.Engine, "CServerSideClient") is not { } vtable || vtable == 0)
+            if (!_core.GameData.TryGetSignature("CServerSideClient::Disconnect", out var address) || address == 0)
             {
                 throw new InvalidOperationException("CServerSideClient::Disconnect gamedata is missing or invalid.");
             }
 
-            disconnect = _core.Memory.GetUnmanagedFunctionByVTable<DisconnectDelegate>(vtable, (int)index);
+            disconnect = _core.Memory.GetUnmanagedFunctionByAddress<DisconnectDelegate>(address);
             disconnectHookId = disconnect.AddHook(next => (client, reason, internalReason) =>
             {
                 var block = false;

@@ -1,9 +1,4 @@
 {
-    // Search for "client_disconnected"; the CServerSideClient virtual that passes it on after calling the base Disconnect(reason, internal reason).
-    "CServerSideClient::Disconnect": {
-        "windows": 7,
-        "linux": 8
-    },
     // vtable index of ShouldHitEntity in CTraceFilterPushMove and CTraceFilterPushFinal, right after the destructor (Linux has two)
     "PusherSolidToggleFix::CTraceFilter::ShouldHitEntity": {
         "windows": 1,
