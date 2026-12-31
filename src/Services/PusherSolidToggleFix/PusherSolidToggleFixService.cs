@@ -12,37 +12,37 @@ namespace Fixes.Services.PusherSolidToggleFix;
 internal unsafe class PusherSolidToggleFixService : IDisposable
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void PusherListDelegate(nint pushedEntities, nint pusherHandles);
+    private delegate void PusherListDelegate(nint pushedEntities);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate byte SpeculativelyCheckPushDelegate(nint pushedEntities, nint pushedInfo, nint absPush, byte rotationalPush, nint unkEntity, byte unkFlag);
+    private delegate byte SpeculativelyCheckPushDelegate(nint pushedEntities, nint pushedInfo, nint absPush, byte rotationalPush, nint unkEntity);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate byte ShouldHitEntityDelegate(nint traceFilter, nint entity);
 
-    // CPhysicsPushedEntities: CUtlVector<PhysicsPusherInfo_t> m_rgPusher at 0x8 (count, then base pointer).
-    // PhysicsPusherInfo_t: m_pEntity at 0x0, m_bCollisionCleared at 0x14.
-    private const int PusherCountOffset = 0x08;
-    private const int PusherBaseOffset = 0x10;
-    private const int PusherInfoSize = 0x18;
-    private const int PusherCollisionClearedOffset = 0x14;
+    [StructLayout(LayoutKind.Explicit)]
+    private struct CPhysicsPushedEntities
+    {
+        // m_rgPusher
+        [FieldOffset(0x08)] public int PusherCount;
+        [FieldOffset(0x10)] public PhysicsPusherInfo_t* Pushers;
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 0x18)]
+    private struct PhysicsPusherInfo_t
+    {
+        [FieldOffset(0x00)] public nint Entity;
+        [FieldOffset(0x14)] public byte CollisionCleared;
+    }
 
     private readonly ISwiftlyCore _core;
     private readonly IDisposable? _configChangeSubscription;
-    private readonly List<(IUnmanagedFunction<ShouldHitEntityDelegate> Function, Guid HookId)> shouldHitHooks = [];
-    private IUnmanagedFunction<PusherListDelegate>? unlinkPusherList;
-    private IUnmanagedFunction<PusherListDelegate>? relinkPusherList;
-    private IUnmanagedFunction<SpeculativelyCheckPushDelegate>? speculativelyCheckPush;
-    private Guid? unlinkHookId;
-    private Guid? relinkHookId;
-    private Guid? speculativeHookId;
+    private readonly Stack<Action> _removeHooks = new();
     private bool _enabled;
-    private volatile bool active;
-    private nint pushMoveVTable;
-    private nint pushFinalVTable;
 
-    // Push in progress. Only the game thread pushes entities.
-    private nint currentPushedEntities;
-    private int currentPusherCount;
-    private int speculativePushDepth;
+    // Pushers to leave out of the CTraceFilterPushMove and CTraceFilterPushFinal traces.
+    private PhysicsPusherInfo_t* _movePushers;
+    private int _movePusherCount;
+    private PhysicsPusherInfo_t* _finalPushers;
+    private int _finalPusherCount;
 
     public PusherSolidToggleFixService(ISwiftlyCore core, IOptionsMonitor<Configuration> config)
     {
@@ -79,96 +79,64 @@ internal unsafe class PusherSolidToggleFixService : IDisposable
     {
         try
         {
-            // Resolve everything first: without the filter hooks, movers would block their own pushes.
             if (!_core.GameData.TryGetSignature("PusherSolidToggleFix::UnlinkPusherList", out var unlinkAddress)
                 || !_core.GameData.TryGetSignature("PusherSolidToggleFix::RelinkPusherList", out var relinkAddress)
                 || !_core.GameData.TryGetSignature("PusherSolidToggleFix::SpeculativelyCheckPush", out var speculativeAddress)
                 || !_core.GameData.TryGetOffset("PusherSolidToggleFix::CTraceFilter::ShouldHitEntity", out var shouldHitIndex)
-                || unlinkAddress == 0 || relinkAddress == 0 || speculativeAddress == 0)
+                || _core.Memory.GetVTableAddress(Library.Server, "CTraceFilterPushMove") is not { } pushMoveVTable
+                || _core.Memory.GetVTableAddress(Library.Server, "CTraceFilterPushFinal") is not { } pushFinalVTable)
             {
                 throw new InvalidOperationException("Pusher solid toggle gamedata is missing or invalid.");
             }
 
-            pushMoveVTable = _core.Memory.GetVTableAddress(Library.Server, "CTraceFilterPushMove") ?? 0;
-            pushFinalVTable = _core.Memory.GetVTableAddress(Library.Server, "CTraceFilterPushFinal") ?? 0;
-            if (pushMoveVTable == 0 || pushFinalVTable == 0)
+            // Hook the filters first and remove them last: without them, movers would block their own pushes.
+            AddHook(_core.Memory.GetUnmanagedFunctionByVTable<ShouldHitEntityDelegate>(pushMoveVTable, (int)shouldHitIndex), next => (traceFilter, entity) =>
+                IsPusher(_movePushers, _movePusherCount, entity) ? (byte)0 : next()(traceFilter, entity));
+
+            AddHook(_core.Memory.GetUnmanagedFunctionByVTable<ShouldHitEntityDelegate>(pushFinalVTable, (int)shouldHitIndex), next => (traceFilter, entity) =>
+                IsPusher(_finalPushers, _finalPusherCount, entity) ? (byte)0 : next()(traceFilter, entity));
+
+            // The unlink and relink loops are inlined here on Windows, so empty m_rgPusher to skip both.
+            // Its PushFinal traces run after the relink, where the pushers must be solid.
+            AddHook(_core.Memory.GetUnmanagedFunctionByAddress<SpeculativelyCheckPushDelegate>(speculativeAddress), next => (pushedEntities, pushedInfo, absPush, rotationalPush, unkEntity) =>
             {
-                throw new InvalidOperationException("Could not find the CTraceFilterPushMove or CTraceFilterPushFinal vtable.");
-            }
+                var pushed = (CPhysicsPushedEntities*)pushedEntities;
+                var count = pushed->PusherCount;
 
-            var pushMoveShouldHit = _core.Memory.GetUnmanagedFunctionByVTable<ShouldHitEntityDelegate>(pushMoveVTable, (int)shouldHitIndex);
-            var pushFinalShouldHit = _core.Memory.GetUnmanagedFunctionByVTable<ShouldHitEntityDelegate>(pushFinalVTable, (int)shouldHitIndex);
-            AddShouldHitHook(pushMoveShouldHit);
-            if (pushFinalShouldHit.Address != pushMoveShouldHit.Address)
+                _movePusherCount = count;
+                _movePushers = pushed->Pushers;
+                pushed->PusherCount = 0;
+                var result = next()(pushedEntities, pushedInfo, absPush, rotationalPush, unkEntity);
+                pushed->PusherCount = count;
+                _movePushers = null;
+
+                return result;
+            });
+
+            AddHook(_core.Memory.GetUnmanagedFunctionByAddress<PusherListDelegate>(relinkAddress), next => pushedEntities =>
             {
-                AddShouldHitHook(pushFinalShouldHit);
-            }
+                _finalPushers = null;
+                next()(pushedEntities);
+            });
 
-            speculativelyCheckPush = _core.Memory.GetUnmanagedFunctionByAddress<SpeculativelyCheckPushDelegate>(speculativeAddress);
-            speculativeHookId = RequireHook(speculativelyCheckPush.AddHook(next => (pushedEntities, pushedInfo, absPush, rotationalPush, unkEntity, unkFlag) =>
+            AddHook(_core.Memory.GetUnmanagedFunctionByAddress<PusherListDelegate>(unlinkAddress), next => pushedEntities =>
             {
-                if (!active)
+                // On Linux, SpeculativelyCheckPush calls this too, with m_rgPusher already emptied.
+                var pushed = (CPhysicsPushedEntities*)pushedEntities;
+                if (pushed->PusherCount == 0)
                 {
-                    return next()(pushedEntities, pushedInfo, absPush, rotationalPush, unkEntity, unkFlag);
-                }
-
-                // The relink loop is inlined here (on Windows the unlink loop too), so empty m_rgPusher to skip both.
-                var previousPushedEntities = currentPushedEntities;
-                var previousPusherCount = currentPusherCount;
-                var count = *(int*)(pushedEntities + PusherCountOffset);
-
-                currentPushedEntities = pushedEntities;
-                currentPusherCount = count;
-                *(int*)(pushedEntities + PusherCountOffset) = 0;
-                ++speculativePushDepth;
-                try
-                {
-                    return next()(pushedEntities, pushedInfo, absPush, rotationalPush, unkEntity, unkFlag);
-                }
-                finally
-                {
-                    --speculativePushDepth;
-                    *(int*)(pushedEntities + PusherCountOffset) = count;
-                    currentPushedEntities = previousPushedEntities;
-                    currentPusherCount = previousPusherCount;
-                }
-            }), "SpeculativelyCheckPush");
-
-            relinkPusherList = _core.Memory.GetUnmanagedFunctionByAddress<PusherListDelegate>(relinkAddress);
-            relinkHookId = RequireHook(relinkPusherList.AddHook(next => (pushedEntities, pusherHandles) =>
-            {
-                if (speculativePushDepth == 0 && currentPushedEntities == pushedEntities)
-                {
-                    currentPushedEntities = 0;
-                }
-
-                next()(pushedEntities, pusherHandles);
-            }), "RelinkPusherList");
-
-            unlinkPusherList = _core.Memory.GetUnmanagedFunctionByAddress<PusherListDelegate>(unlinkAddress);
-            unlinkHookId = RequireHook(unlinkPusherList.AddHook(next => (pushedEntities, pusherHandles) =>
-            {
-                // SpeculativelyCheckPush calls this on Linux; it is handled there instead.
-                if (!active || speculativePushDepth > 0)
-                {
-                    next()(pushedEntities, pusherHandles);
                     return;
                 }
 
-                // Leave the pushers solid. Clearing m_bCollisionCleared makes RelinkPusherList a no-op.
-                var count = *(int*)(pushedEntities + PusherCountOffset);
-                var pushers = *(nint*)(pushedEntities + PusherBaseOffset);
-                for (var i = 0; i < count; i++)
+                // Makes RelinkPusherList a no-op.
+                for (var i = 0; i < pushed->PusherCount; i++)
                 {
-                    *(byte*)(pushers + (i * PusherInfoSize) + PusherCollisionClearedOffset) = 0;
+                    pushed->Pushers[i].CollisionCleared = 0;
                 }
 
-                currentPusherCount = count;
-                currentPushedEntities = pushedEntities;
-            }), "UnlinkPusherList");
-
-            active = true;
-            _core.Logger.LogInformation("Pusher solid toggle fix enabled: unlink={Unlink:X}, relink={Relink:X}, speculative={Speculative:X}.", unlinkAddress, relinkAddress, speculativeAddress);
+                _finalPusherCount = pushed->PusherCount;
+                _finalPushers = pushed->Pushers;
+            });
         }
         catch (Exception ex)
         {
@@ -179,75 +147,36 @@ internal unsafe class PusherSolidToggleFixService : IDisposable
 
     private void DisablePusherSolidToggleFix()
     {
-        active = false;
+        while (_removeHooks.TryPop(out var removeHook))
+        {
+            removeHook();
+        }
 
-        // Remove the filter hooks last. Also rolls back a partial installation.
-        if (unlinkHookId.HasValue)
-        {
-            unlinkPusherList!.RemoveHook(unlinkHookId.Value);
-            unlinkHookId = null;
-        }
-        if (relinkHookId.HasValue)
-        {
-            relinkPusherList!.RemoveHook(relinkHookId.Value);
-            relinkHookId = null;
-        }
-        if (speculativeHookId.HasValue)
-        {
-            speculativelyCheckPush!.RemoveHook(speculativeHookId.Value);
-            speculativeHookId = null;
-        }
-        foreach (var (function, hookId) in shouldHitHooks)
-        {
-            function.RemoveHook(hookId);
-        }
-        shouldHitHooks.Clear();
-
-        unlinkPusherList = null;
-        relinkPusherList = null;
-        speculativelyCheckPush = null;
-        currentPushedEntities = 0;
+        _movePushers = null;
+        _finalPushers = null;
     }
 
-    private void AddShouldHitHook(IUnmanagedFunction<ShouldHitEntityDelegate> function)
+    private void AddHook<TDelegate>(IUnmanagedFunction<TDelegate> function, Func<Func<TDelegate>, TDelegate> callback) where TDelegate : Delegate
     {
-        var hookId = RequireHook(function.AddHook(next => (traceFilter, entity) =>
-        {
-            // Read once: unloading the plugin can clear it from another thread.
-            var pushedEntities = currentPushedEntities;
-            if (pushedEntities != 0)
-            {
-                // SpeculativelyCheckPush only traces with PushFinal after relinking, where the pushers must be solid.
-                var vtable = *(nint*)traceFilter;
-                if ((vtable == pushMoveVTable || (vtable == pushFinalVTable && speculativePushDepth == 0))
-                    && IsPusher(pushedEntities, entity))
-                {
-                    return 0;
-                }
-            }
-
-            return next()(traceFilter, entity);
-        }), "ShouldHitEntity");
-        shouldHitHooks.Add((function, hookId));
+        var hookId = function.AddHook(callback);
+        _removeHooks.Push(() => function.RemoveHook(hookId));
     }
 
-    private bool IsPusher(nint pushedEntities, nint entity)
+    private static bool IsPusher(PhysicsPusherInfo_t* pushers, int count, nint entity)
     {
-        // m_rgPusher's own count is 0 inside SpeculativelyCheckPush.
-        var pushers = *(nint*)(pushedEntities + PusherBaseOffset);
-        for (var i = 0; i < currentPusherCount; i++)
+        if (pushers == null)
         {
-            if (*(nint*)(pushers + (i * PusherInfoSize)) == entity)
+            return false;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (pushers[i].Entity == entity)
             {
                 return true;
             }
         }
 
         return false;
-    }
-
-    private static Guid RequireHook(Guid hookId, string name)
-    {
-        return hookId != Guid.Empty ? hookId : throw new InvalidOperationException($"Could not hook {name}.");
     }
 }
