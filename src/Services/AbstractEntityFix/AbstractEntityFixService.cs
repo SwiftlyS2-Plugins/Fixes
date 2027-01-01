@@ -96,6 +96,7 @@ internal class AbstractEntityFixService : IDisposable
 
         if (_reportedClasses.TryAdd(entityClass, 0))
         {
+            // CEntityIdentity::m_designerName is still empty here: ConstructEntity copies it from the class.
             var classname = Marshal.PtrToStringUTF8(*(nint*)(entityClass + ClassDesignerNameOffset));
             _core.Scheduler.NextTick(() => _core.Logger.LogWarning("Refused to create '{Classname}': its class is abstract and would crash the server (logged once).", classname));
         }
