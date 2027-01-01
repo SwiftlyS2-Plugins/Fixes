@@ -1,1 +1,7 @@
-{}
+{
+    // vtable index of ShouldHitEntity in CTraceFilterPushMove and CTraceFilterPushFinal, right after the destructor (Linux has two)
+    "PusherSolidToggleFix::CTraceFilter::ShouldHitEntity": {
+        "windows": 1,
+        "linux": 2
+    }
+}

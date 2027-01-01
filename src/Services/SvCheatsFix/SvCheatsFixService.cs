@@ -52,12 +52,20 @@ internal class SvCheatsFixService : IDisposable
                 var players = _core.PlayerManager.GetAllValidPlayers();
                 foreach (var player in players)
                 {
-                    var pawn = player.Pawn;
-                    if (pawn != null && pawn.IsValid && (pawn.MoveType == MoveType_t.MOVETYPE_NOCLIP || pawn.ActualMoveType == MoveType_t.MOVETYPE_NOCLIP))
+                    // Only the engine's noclip command sets this flag; it overrides the pawn's own MoveType.
+                    var controller = player.Controller;
+                    if (!controller.NoClipEnabled)
                     {
-                        pawn.MoveType = MoveType_t.MOVETYPE_WALK;
-                        pawn.ActualMoveType = MoveType_t.MOVETYPE_WALK;
-                        pawn.MoveTypeUpdated();
+                        continue;
+                    }
+
+                    controller.NoClipEnabled = false;
+                    controller.NoClipEnabledUpdated();
+
+                    var pawn = player.Pawn;
+                    if (pawn != null && pawn.IsValid && pawn.ActualMoveType == MoveType_t.MOVETYPE_NOCLIP)
+                    {
+                        pawn.ActualMoveType = pawn.MoveType;
                     }
                 }
             }

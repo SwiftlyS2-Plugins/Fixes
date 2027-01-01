@@ -48,7 +48,10 @@ internal class CompetitiveCooldownFixService : IDisposable
 
     private void EnableCompetitiveCooldownFix()
     {
-        _gameBanFixService.EnsureGcBanInfoResolved();
+        if (!_gameBanFixService.EnsureGcBanInfoResolved())
+        {
+            return;
+        }
 
         _hookId = _gameBanFixService.CheckSteamBan!.AddHook(next =>
         {

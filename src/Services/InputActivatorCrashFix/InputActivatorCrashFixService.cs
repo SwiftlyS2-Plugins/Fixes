@@ -48,8 +48,8 @@ internal class InputActivatorCrashFixService : IDisposable
         var p = ctx.Params;
 
         if (p.Activator == null
-            && p.InputName == "TestActivator"
-            && p.DesignerName.StartsWith("filter_", StringComparison.Ordinal))
+            && p.InputName.Equals("TestActivator", StringComparison.OrdinalIgnoreCase)
+            && p.DesignerName.StartsWith("filter_", StringComparison.OrdinalIgnoreCase))
         {
             ctx.SetHookResult(HookResult.CancelOriginal);
         }
